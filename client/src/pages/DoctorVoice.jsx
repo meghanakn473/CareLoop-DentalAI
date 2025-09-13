@@ -237,6 +237,26 @@ const DoctorVoice = () => {
       startY: 20,
     });
 
+    // Fetch QR code for the report link from backend
+    let qrCodeDataUrl = null;
+    let reportLink = null;
+    try {
+      const res = await axios.post('/api/report/save', {
+        patientId,
+        structuredReport: reportData,
+      });
+      qrCodeDataUrl = res.data.qrCodeDataUrl;
+      reportLink = res.data.reportLink;
+    } catch (err) {
+      alert('Failed to save report or fetch QR: ' + err.message);
+    }
+
+    // Add QR code image to PDF if available
+    if (qrCodeDataUrl) {
+      doc.addImage(qrCodeDataUrl, 'PNG', 14, doc.lastAutoTable.finalY + 10, 50, 50);
+      doc.text('Scan QR to view report online', 70, doc.lastAutoTable.finalY + 35);
+    }
+
     const pdfBlob = doc.output('blob');
 
     const formData = new FormData();
