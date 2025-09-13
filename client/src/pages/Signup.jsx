@@ -22,7 +22,7 @@ export default function Signup() {
   return (
     <div className="auth-container">
       <h2>Create Your Account</h2>
-      <p>Join us today to start your journey with Sankalp!</p>
+      <p>Join us today to start your journey with CareLoop - DentalAI!</p>
       <form onSubmit={handleSubmit}>
         <input name="username" placeholder="Username" onChange={handleChange} required />
         <input name="email" type="email" placeholder="Email" onChange={handleChange} required />

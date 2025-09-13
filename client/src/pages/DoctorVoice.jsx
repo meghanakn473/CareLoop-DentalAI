@@ -123,6 +123,16 @@ const DoctorVoice = () => {
   const handleStopRecording = () => {
     mediaRecorderRef.current?.stop();
     setRecording(false);
+    // Upload audio to backend uploads folder
+    if (audioChunksRef.current.length > 0 && patientId) {
+      const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+      formData.append('patientId', patientId);
+      axios.post('http://localhost:5000/api/whisper/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    }
   };
 
   // Upload audio to backend for transcription
@@ -132,9 +142,9 @@ const DoctorVoice = () => {
       formData.append('audio', audioBlob, 'recording.webm');
       formData.append('patientId', patientId);
 
-      const res = await axios.post('http://localhost:5000/api/whisper/transcribe', formData,{
-      headers: { 'Content-Type': 'multipart/form-data' },
-      }) ;
+      const res = await axios.post('http://localhost:5000/api/whisper/transcribe', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
       setTranscript(res.data.transcript);
       parseTranscript(res.data.transcript);
 
@@ -147,31 +157,55 @@ const DoctorVoice = () => {
 
   // Parse transcript text into structured fields
   const parseTranscript = (text) => {
-    const extract = (field) =>
-      text.match(new RegExp(`${field}[:\\-\\s]+([^\\n]+)`, 'i'))?.[1]?.trim() || '';
-
-    const isAnemicText = text.match(/isAnemic[:\-\s]+(true|false)/i)?.[1]?.toLowerCase();
-    const isAnemic = isAnemicText === 'true';
-
-    const structured = {
-      name: extract('name'),
-      phone: extract('phone'),
-      age: extract('age'),
-      allergy: extract('allergy'),
-      medico: extract('medico'),
-      imageUrls: extract('imageUrls'),
-      toothNumber: extract('toothNumber'),
-      condition: extract('condition'),
-      probingDepths: extract('probingDepths'),
-      plaqueIndex: extract('plaqueIndex'),
-      calculusIndex: extract('calculusIndex'),
-      gingivalIndex: extract('gingivalIndex'),
-      oralCancer: extract('oralCancer'),
-      prescription: extract('prescription'),
-      isAnemic,
+    // Improved parsing: extract only the value after the field keyword and connector
+    const keywordMap = {
+      name: [/patient name/, /name/],
+      phone: [/phone/, /contact/],
+      age: [/age/, /how old/],
+      allergy: [/allerg(?:y|ic)/],
+      medico: [/medico/],
+      imageUrls: [/imageUrls/, /image urls/],
+      toothNumber: [/tooth number/, /tooth/],
+      condition: [/condition/],
+      probingDepths: [/probing depths/],
+      plaqueIndex: [/plaque index/],
+      calculusIndex: [/calculus index/],
+      gingivalIndex: [/gingival index/],
+      oralCancer: [/oral cancer/],
+      prescription: [/prescription/],
+      isAnemic: [/is anemic/, /anemic/],
     };
 
-    setReportData(structured);
+    // Split transcript into sentences
+    const sentences = text.split(/[.\n,]+/);
+    const structured = {};
+    Object.keys(keywordMap).forEach((field) => {
+      if (field === 'isAnemic') {
+        structured[field] = false;
+      } else {
+        structured[field] = '';
+      }
+    });
+
+    sentences.forEach((sentence) => {
+      const lower = sentence.toLowerCase();
+      Object.entries(keywordMap).forEach(([field, patterns]) => {
+        patterns.forEach((pat) => {
+          if (pat.test(lower)) {
+            // Extract value after keyword and connector (is, :, =, to, etc.)
+            const valueMatch = sentence.match(new RegExp(pat.source + "(?: is|:|=| to)?\s*([a-zA-Z0-9 _-]+)", "i"));
+            if (valueMatch && valueMatch[1]) {
+              if (field === 'isAnemic') {
+                structured[field] = valueMatch[1].toLowerCase().includes('true');
+              } else {
+                structured[field] = valueMatch[1].trim();
+              }
+            }
+          }
+        });
+      });
+    });
+    setReportData((prev) => ({ ...prev, ...structured }));
   };
 
   // Save structured report to backend
@@ -189,35 +223,35 @@ const DoctorVoice = () => {
 
   // Generate and download PDF, also upload to backend
   const handleDownloadPDF = async () => {
-  const doc = new jsPDF();
-  doc.text('Medical Report', 14, 16);
+    const doc = new jsPDF();
+    doc.text('Medical Report', 14, 16);
 
-  const rows = Object.entries(reportData).map(([key, value]) => [
-    key,
-    typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value || 'Not provided'
-  ]);
+    const rows = Object.entries(reportData).map(([key, value]) => [
+      key,
+      typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value || 'Not provided'
+    ]);
 
-  autoTable(doc, {
-    head: [['Field', 'Value']],
-    body: rows,
-    startY: 20,
-  });
+    autoTable(doc, {
+      head: [['Field', 'Value']],
+      body: rows,
+      startY: 20,
+    });
 
-  const pdfBlob = doc.output('blob');
+    const pdfBlob = doc.output('blob');
 
-  const formData = new FormData();
-  formData.append('file', pdfBlob, `${patientId}_report.pdf`);
-  formData.append('patientId', patientId);
+    const formData = new FormData();
+    formData.append('file', pdfBlob, `${patientId}_report.pdf`);
+    formData.append('patientId', patientId);
 
-  try {
-    await axios.post('/api/report/upload-pdf', formData);
-    alert('PDF saved on backend');
-  } catch (err) {
-    alert('PDF upload error: ' + err.message);
-  }
+    try {
+      await axios.post('/api/report/upload-pdf', formData);
+      alert('PDF saved on backend');
+    } catch (err) {
+      alert('PDF upload error: ' + err.message);
+    }
 
-  doc.save(`${patientId}_report.pdf`);
-};
+    doc.save(`${patientId}_report.pdf`);
+  };
 
 
   // Optional: On app load, try syncing unsynced audios when back online
@@ -261,9 +295,8 @@ const DoctorVoice = () => {
 
       <button
         onClick={recording ? handleStopRecording : handleStartRecording}
-        className={`px-4 py-2 text-white rounded mb-4 ${
-          recording ? 'bg-red-500' : 'bg-green-500'
-        }`}
+        className={`px-4 py-2 text-white rounded mb-4 ${recording ? 'bg-red-500' : 'bg-green-500'
+          }`}
         disabled={!patientId.trim()}
       >
         {recording ? 'Stop Recording' : 'Start Recording'}

@@ -8,7 +8,7 @@ const router = express.Router();
 const upload = multer({ dest: 'uploads/' });
 
 //add assembly api key here
-const ASSEMBLYAI_API_KEY = '';
+const ASSEMBLYAI_API_KEY = 'd9ae2d2670ef4c6bb6147815d0d6d7d7';
 const ASSEMBLYAI_UPLOAD_URL = 'https://api.assemblyai.com/v2/upload';
 const ASSEMBLYAI_TRANSCRIPT_URL = 'https://api.assemblyai.com/v2/transcript';
 
@@ -33,9 +33,10 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
 
     const audioUrl = uploadRes.data.upload_url;
 
-    // Request transcription
+    // Request transcription with auto language detection and translation to English
+    // Request transcription (no translation, no language detection)
     const transcriptRes = await axios.post(ASSEMBLYAI_TRANSCRIPT_URL, {
-      audio_url: audioUrl,
+      audio_url: audioUrl
     }, {
       headers: {
         authorization: ASSEMBLYAI_API_KEY,
@@ -67,7 +68,7 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
     res.json({ transcript });
 
   } catch (err) {
-    console.error('Transcription error:', error.response?.data || error.message);
+    console.error('Transcription error:', err.response?.data || err.message);
     if (req.file) fs.unlinkSync(req.file.path);
     res.status(500).json({ error: 'Server error during transcription' });
   }

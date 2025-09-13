@@ -19,10 +19,16 @@ router.post('/upload-pdf', upload.single('file'), async (req, res) => {
       return res.status(400).json({ error: 'PDF file and patientId required' });
     }
 
+    // Ensure the folder exists (create if not)
+    const folderPath = req.file.destination;
+    if (!fs.existsSync(folderPath)) {
+      fs.mkdirSync(folderPath, { recursive: true });
+    }
+
     // Rename the uploaded file to something meaningful, e.g. patientId_timestamp.pdf
     const ext = path.extname(req.file.originalname);
     const newFilename = `${patientId}_${Date.now()}${ext}`;
-    const newPath = path.join(req.file.destination, newFilename);
+    const newPath = path.join(folderPath, newFilename);
 
     fs.renameSync(req.file.path, newPath);
 

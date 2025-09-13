@@ -1,0 +1,4 @@
+.env
+pdf_reports/
+uploads/
+node_modules/
