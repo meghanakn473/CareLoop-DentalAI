@@ -10,6 +10,11 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+
+// Serve public PDF reports
+const path = require('path');
+app.use('/reports', express.static(path.join(__dirname, 'public', 'reports')));
+
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/sankalp';
 
